@@ -282,6 +282,7 @@ data class SettingsUiState(
     val animeStructuringStyle: AnimeStructuringStyle = AnimeStructuringStyle.BROADCAST,
     /** Pin the IPTV "Favorite TV" row to the top of the home screen. */
     val iptvFavoritesOnHome: Boolean = true,
+    val guideOnHome: Boolean = true,
     /** Open the app straight into the last watched channel (synced with the profile's Live TV settings). */
     val iptvStartLastChannel: Boolean = false,
     val iptvMergeSourceChannels: Boolean = true,
@@ -649,6 +650,7 @@ class SettingsViewModel @Inject constructor(
     private fun showEpisodeRatingsKey() = profileManager.profileBooleanKey("show_episode_ratings")
     private fun animeStructuringStyleKey() = profileManager.profileStringKey(AnimeStructuringStyle.PREFERENCE_KEY)
     private fun channelPreviewsOnHomeKey() = profileManager.profileBooleanKey(com.arflix.tv.util.CHANNEL_PREVIEWS_ON_HOME)
+    private fun guideOnHomeKey() = profileManager.profileBooleanKey(com.arflix.tv.ui.screens.home.GUIDE_ON_HOME)
     private fun iptvFavoritesOnHomeKey() =
         profileManager.profileBooleanKey(com.arflix.tv.util.IPTV_FAVORITES_ON_HOME)
     private fun clockFormatKey() = profileManager.profileStringKey("clock_format")
@@ -1141,6 +1143,7 @@ class SettingsViewModel @Inject constructor(
                 showEpisodeRatings = showEpisodeRatings,
                 animeStructuringStyle = animeStructuringStyle,
                 iptvFavoritesOnHome = iptvFavoritesOnHome,
+                guideOnHome = prefs[guideOnHomeKey()] ?: true,
                 volumeBoostDb = volumeBoostDb,
                 showLoadingStats = showLoadingStats,
 
@@ -2402,6 +2405,11 @@ class SettingsViewModel @Inject constructor(
     fun setShowBudget(enabled: Boolean) {
         if (!canManage("appearance")) return
         preferenceWriter.save(showBudgetKey(), enabled, { it.showBudget }, { state, value -> state.copy(showBudget = value) })
+    }
+
+    fun setGuideOnHome(enabled: Boolean) {
+        if (!canManage("appearance")) return
+        preferenceWriter.save(guideOnHomeKey(), enabled, { it.guideOnHome }, { state, value -> state.copy(guideOnHome = value) })
     }
 
     fun setIptvFavoritesOnHome(enabled: Boolean) {

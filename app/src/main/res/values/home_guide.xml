@@ -1,0 +1,10 @@
+<resources>
+    <string name="home_guide_now">On TV now</string>
+    <string name="home_guide_now_about">On air now on your channels</string>
+    <string name="home_guide_tonight">Tonight on TV</string>
+    <string name="home_guide_tonight_about">Prime time on your channels</string>
+    <string name="home_guide_sports_about">Live and your teams</string>
+    <string name="home_guide_live">NOW</string>
+    <string name="home_guide_toggle">TV guide on Home</string>
+    <string name="home_guide_toggle_about">Show current programmes, tonight’s schedule and sports from your TV guide</string>
+</resources>

@@ -713,7 +713,7 @@ internal fun NetflixTvHomeRowsLayer(
                             modifier = Modifier
                                 .dimRestingRow(rowRests)
                                 .fillMaxWidth()
-                                .height(if (category.isPortrait(rowUsePosterCards)) 245.dp else 202.dp)
+                                .height(if (!category.isHomeGuideRow() && category.isPortrait(rowUsePosterCards)) 245.dp else 202.dp)
                                 .clipToBounds()
                         ) {
                             ContentRow(

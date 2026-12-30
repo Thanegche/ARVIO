@@ -438,6 +438,9 @@ internal fun localizedCategoryTitle(category: Category): String =
 /** The row's name in the app's language, whatever the user called it. */
 @Composable
 internal fun builtInCategoryTitle(category: Category): String = when (category.id) {
+    GUIDE_NOW -> stringResource(R.string.home_guide_now)
+    GUIDE_TONIGHT -> stringResource(R.string.home_guide_tonight)
+    GUIDE_SPORTS -> stringResource(R.string.home_sports)
     "continue_watching"        -> stringResource(R.string.continue_watching)
     HOME_WATCHLIST_ROW_ID       -> stringResource(R.string.watchlist)
     HOME_COMING_UP_ROW_ID      -> stringResource(R.string.home_coming_up)
@@ -577,6 +580,7 @@ private const val HOME_VIEW_ALL_FOCUS_KEY = "__view_all__"
  * complete (as a grid view of what the row holds) or has reached [HOME_RAIL_MAX_ITEMS].
  */
 internal fun homeRowSupportsViewAll(category: Category, hasMore: Boolean): Boolean {
+    if (category.isHomeGuideRow()) return false
     if (category.id == "continue_watching" || category.id.startsWith("collection_row_")) return false
     val realItems = category.items.filterNot { it.isPlaceholder }
     if (realItems.isEmpty()) return false
@@ -999,14 +1003,33 @@ fun HomeScreen(
         viewModel.withSportsHomeRows(rawDisplayCategoriesBase, sportsHomeRows)
     }
     val telegramGroupsRow by telegramRowViewModel.row.collectAsStateWithLifecycle()
-    val displayCategories = remember(rawDisplayCategories, homeWatchlistItems, upcomingItems, basedOnWatchedItems, basedOnWatchedRowsAbove, kidsFilterState, telegramGroupsRow) {
+    // TV guide preview, December 2026. Never collect or retain the previous profile's guide.
+    val guide = if (!isMobile && !kidsFilterState.isActive && currentProfile?.isKidsProfile != true) {
+        val feed by viewModel.homeGuide.collectAsStateWithLifecycle(initialValue = HomeGuide())
+        feed.takeIf { currentProfile == null || currentProfile.id == it.profile } ?: HomeGuide()
+    } else HomeGuide()
+    var selectedGuideKey by remember(currentProfile?.id) { mutableStateOf<String?>(null) }
+    val guideDetails = selectedGuideKey?.let { guide.tiles[it] }
+    if (guideDetails != null) {
+        GuideProgrammeDetails(guideDetails, viewModel, onWatch = {
+            selectedGuideKey = null
+            onNavigateToTv(guideDetails.channelId, null)
+        }, dismiss = { selectedGuideKey = null })
+    }
+    val displayCategories = remember(guide.rows, rawDisplayCategories, homeWatchlistItems, upcomingItems, basedOnWatchedItems, basedOnWatchedRowsAbove, kidsFilterState, telegramGroupsRow) {
         val rows = withHomeWatchlistRow(deduplicateHomeCategories(rawDisplayCategories), homeWatchlistItems, enabled = true)
         val withComingUp = withHomeComingUpRow(rows, viewModel.filterForKids(upcomingItems, kidsFilterState))
         val withBasedOnWatched = basedOnWatchedRowsAbove?.let { withHomeBasedOnWatchedRow(withComingUp, basedOnWatchedItems, it) } ?: withComingUp
         // A chat's videos carry no age rating: a kids profile does not get the row.
-        withTelegramGroupsRow(withBasedOnWatched, telegramGroupsRow.takeUnless { kidsFilterState.isActive })
+        guide.addTo(withTelegramGroupsRow(withBasedOnWatched, telegramGroupsRow.takeUnless { kidsFilterState.isActive }))
     }
-    val displayHeroItem = uiState.heroItem ?: preloadedHeroItem?.takeIf { !kidsFilterState.isActive }
+    // Use rememberSaveable to persist focus position across navigation (back from details page)
+    val focusState = rememberSaveable(currentProfile?.id, saver = HomeFocusState.Saver) { HomeFocusState() }
+    remember(focusState) { focusState.apply { placeTopBarOnHome(currentProfile != null) } }
+    val guideHero = displayCategories.getOrNull(focusState.currentRowIndex)
+        ?.takeIf { !focusState.isHeroFocused && it.isHomeGuideRow() }
+        ?.items?.getOrNull(focusState.currentItemIndex)
+    val displayHeroItem = guideHero ?: uiState.heroItem ?: preloadedHeroItem?.takeIf { !kidsFilterState.isActive }
         ?: if (uiState.categories.isEmpty()) {
             // Only fall through to first-row hero while the ViewModel is still
             // publishing its initial categories. Once categories are populated,
@@ -1015,10 +1038,10 @@ fun HomeScreen(
         } else {
             null
         }
-    val displayHeroLogo = homeHeroLogo(
+    val displayHeroLogo = if (guideHero != null) null else homeHeroLogo(
         displayHeroItem, uiState.heroLogoUrl, preloadedHeroItem, preloadedHeroLogoUrl
     )
-    val displayHeroOverview = uiState.heroOverviewOverride
+    val displayHeroOverview = guideHero?.overview ?: uiState.heroOverviewOverride
     val latestDisplayCategories by rememberUpdatedState(displayCategories)
     val hasSomethingToShow = displayCategories.isNotEmpty() || uiState.error != null
     LaunchedEffect(hasSomethingToShow) {
@@ -1028,7 +1051,14 @@ fun HomeScreen(
 
     val context = LocalContext.current
     // Telegram group cards share the Sports cards' path (see HomeViewModel.isSportsHomeItem).
-    val openSportsHomeItem: (MediaItem) -> Unit = { item ->
+    val openSportsHomeItem: (MediaItem) -> Unit = open@{ item ->
+        if (item.isHomeGuideItem()) {
+            val tile = guide.tiles[item.status.orEmpty()] ?: return@open
+            val now = System.currentTimeMillis()
+            if (tile.program.isLive(now)) onNavigateToTv(tile.channelId, null)
+            else if (tile.program.startUtcMillis > now) selectedGuideKey = tile.key
+            return@open
+        }
         val telegramChatId = telegramGroupChatId(item)
         if (telegramChatId != null) {
             onNavigateToTelegramGroup(telegramChatId, item.title)
@@ -1058,9 +1088,6 @@ fun HomeScreen(
     }
     val contentStartPadding = if (isMobile) 16.dp else 36.dp
 
-    // Use rememberSaveable to persist focus position across navigation (back from details page)
-    val focusState = rememberSaveable(currentProfile?.id, saver = HomeFocusState.Saver) { HomeFocusState() }
-    remember(focusState) { focusState.apply { placeTopBarOnHome(currentProfile != null) } }
     // Netflix-style Home (TV only): a billboard above the rows, and the focused card
     // of the focused row expands with its description below it.
     val netflixHome = !isMobile && uiState.netflixHomeStyle
@@ -1266,7 +1293,7 @@ fun HomeScreen(
     var contextMenuHasLists by remember { mutableStateOf(false) }
     val listPicker by viewModel.listPicker.collectAsStateWithLifecycle()
     // The list picker opens from the context menu and blocks Home the same way.
-    val homeOverlayOpen = showContextMenu || listPicker != null
+    val homeOverlayOpen = showContextMenu || listPicker != null || guideDetails != null
 
     val focusedCategory = displayCategories.getOrNull(focusState.currentRowIndex)
     val focusedHomeItem = focusedCategory?.items?.getOrNull(focusState.currentItemIndex)
@@ -1871,6 +1898,7 @@ fun HomeScreen(
 
         Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
+            LocalHomeGuide provides guide,
             LocalBasedOnWatchedBecause provides basedOnWatchedRow.because,
             com.arflix.tv.ui.skin.LocalFocusedCardPosition provides focusedCardPosition
         ) {
@@ -4329,7 +4357,7 @@ private fun TvHomeRowsLayer(
                     val rowKey = remember(category.id) { "home:${category.id}" }
                     val rowUsePosterCards = rememberCatalogueRowLayoutMode(rowKey) == CardLayoutMode.POSTER
                     val rowHeight = if (rowIsFocused && reserveTrailerSpace) 284.dp else
-                        if (category.isPortrait(rowUsePosterCards)) 245.dp else 202.dp
+                        if (!category.isHomeGuideRow() && category.isPortrait(rowUsePosterCards)) 245.dp else 202.dp
                     val onRowLoadMore = remember(category.id) {
                         { onLoadMoreCategory(category.id) }
                     }
@@ -4612,6 +4640,11 @@ internal fun ContentRow(
     onItemClick: (MediaItem) -> Unit,
     onItemFocused: (MediaItem, Int) -> Unit
 ) {
+    if (category.isHomeGuideRow()) {
+        HomeGuideRow(category, if (isCurrentRow) focusedItemIndex else -1, startPadding,
+            scrollResetRequest, smoothScrolling && !isFastScrolling, onItemClick)
+        return
+    }
     val isCollectionRow = category.id.startsWith("collection_row_")
     // The hero names the focused service; on the tile the name would cover the service's own logo.
     val logoNamesTile = heroShowsTitle && category.id == "collection_row_service"

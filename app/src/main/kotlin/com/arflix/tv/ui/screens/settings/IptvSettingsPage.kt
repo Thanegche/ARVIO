@@ -149,8 +149,9 @@ internal data class TvListRows(val lists: Int) {
     val add: Int = 0
     val channelOrder: Int = lists + 1
     val favoritesOnHome: Int = lists + 2
-    val refresh: Int = lists + 3
-    val moreOptions: Int = lists + 4
+    val guideOnHome: Int = lists + 3
+    val refresh: Int = lists + 4
+    val moreOptions: Int = lists + 5
     val last: Int = moreOptions
 
     /** Which list is on row [index], if one is. */
@@ -176,6 +177,8 @@ internal fun IptvSettings(
     onOpenMenu: (TvList) -> Unit,
     onSortOrder: () -> Unit,
     onFavoritesOnHome: (Boolean) -> Unit,
+    guideOnHome: Boolean = true,
+    onGuideOnHome: (Boolean) -> Unit = {},
     onRefresh: () -> Unit,
     onMoreOptions: () -> Unit,
     hours24: Boolean = true,
@@ -260,6 +263,12 @@ internal fun IptvSettings(
             title = stringResource(R.string.settings_iptv_favorites_home), subtitle = stringResource(R.string.settings_iptv_favorites_home_desc),
             isEnabled = favoritesOnHome, isFocused = focusedIndex == rows.favoritesOnHome, onToggle = onFavoritesOnHome,
             modifier = Modifier.settingsFocusSlot(rows.favoritesOnHome),
+        )
+        Spacer(Modifier.height(10.dp))
+        SettingsToggleRow(
+            title = stringResource(R.string.home_guide_toggle), subtitle = stringResource(R.string.home_guide_toggle_about),
+            isEnabled = guideOnHome, isFocused = focusedIndex == rows.guideOnHome, onToggle = onGuideOnHome,
+            modifier = Modifier.settingsFocusSlot(rows.guideOnHome),
         )
         Spacer(Modifier.height(10.dp))
         SettingsRow(

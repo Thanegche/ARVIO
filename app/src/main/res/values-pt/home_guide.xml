@@ -1,0 +1,10 @@
+<resources>
+    <string name="home_guide_now">Agora na TV</string>
+    <string name="home_guide_now_about">No ar agora nos seus canais</string>
+    <string name="home_guide_tonight">Hoje à noite na TV</string>
+    <string name="home_guide_tonight_about">Horário nobre nos seus canais</string>
+    <string name="home_guide_sports_about">Ao vivo e seus times</string>
+    <string name="home_guide_live">AGORA</string>
+    <string name="home_guide_toggle">Guia de TV na tela inicial</string>
+    <string name="home_guide_toggle_about">Mostrar programas no ar, destaques da noite e esportes do seu guia de TV</string>
+</resources>

@@ -48,6 +48,7 @@ import com.arflix.tv.data.repository.CloudSyncScope
 import com.arflix.tv.data.repository.LauncherContinueWatchingRepository
 import com.arflix.tv.data.repository.ProfileManager
 import com.arflix.tv.data.repository.SportsRepository
+import com.arflix.tv.ui.screens.tv.live.withProgrammeReminder
 import com.arflix.tv.data.repository.StreamRepository
 import com.arflix.tv.data.repository.IptvPlaybackTarget
 import com.arflix.tv.data.repository.IptvPlaybackUrlResolver
@@ -439,6 +440,7 @@ class HomeViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
     private val streamRepository: StreamRepository,
     private val sportsRepository: SportsRepository,
+    private val guidePrefs: com.arflix.tv.data.repository.SportsPreferencesRepository,
     private val traktRepository: TraktRepository,
     private val remoteSyncManager: com.arflix.tv.data.repository.sync.RemoteSyncManager,
     private val traktSyncService: TraktSyncService,
@@ -698,6 +700,19 @@ class HomeViewModel @Inject constructor(
     // Bumped when [resolveIptvChannels] adds channels, so the hero re-reads its stream URL.
     private val _iptvChannelsVersion = MutableStateFlow(0)
     val iptvChannelsVersion: StateFlow<Int> = _iptvChannelsVersion.asStateFlow()
+    // TV guide preview, December 2026. Collected only by a visible adult TV Home.
+    internal val homeGuide by lazy {
+        observeHomeGuide(context, profileManager, iptvRepository, sportsRepository, guidePrefs)
+    }
+    internal val guideReminders get() = guidePrefs.reminders
+
+    internal fun changeGuideReminder(tile: GuideTile, enabled: Boolean) {
+        val reminder = com.arflix.tv.ui.screens.tv.live.programmeReminder(listOf(tile.channelId), tile.program) ?: return
+        viewModelScope.launch {
+            guidePrefs.updateReminders { it.withProgrammeReminder(reminder, enabled) }
+        }
+    }
+
     private val _sportsHomeRows = MutableStateFlow<List<Category>>(emptyList())
     val sportsHomeRows: StateFlow<List<Category>> = combine(
         _sportsHomeRows,
@@ -758,6 +773,7 @@ class HomeViewModel @Inject constructor(
      * trailers, logos or the context menu.
      */
     fun isSportsHomeItem(item: MediaItem): Boolean =
+        item.isHomeGuideItem() ||
         SportsAddonCapabilities.isSportsHomeStatus(item.status) ||
             com.arflix.tv.data.telegram.isTelegramGroupStatus(item.status)
 

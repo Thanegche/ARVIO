@@ -18,7 +18,7 @@ class SourceMenuTest {
 
     @Test fun `the rows of a page follow each other without gaps`() {
         val lists = TvListRows(3)
-        val listRows = listOf(lists.add) + List(3) { lists.rowOf(it) } + listOf(lists.channelOrder, lists.favoritesOnHome, lists.refresh, lists.moreOptions)
+        val listRows = listOf(lists.add) + List(3) { lists.rowOf(it) } + listOf(lists.channelOrder, lists.favoritesOnHome, lists.guideOnHome, lists.refresh, lists.moreOptions)
         assertEquals((0..lists.last).toList(), listRows)
         assertEquals(listOf(null, 0, 1, 2, null), (0..4).map(lists::listAt))
         val addons = AddonRows(2)

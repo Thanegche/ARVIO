@@ -1262,6 +1262,7 @@ fun SettingsScreen(
                                                 when (contentFocusIndex) {
                                                     rows.add -> openTvListForm(null)
                                                     rows.channelOrder -> openChoice(R.string.settings_iptv_channel_order)
+                                                    rows.guideOnHome -> viewModel.setGuideOnHome(!uiState.guideOnHome)
                                                     rows.favoritesOnHome -> viewModel.setIptvFavoritesOnHome(!uiState.iptvFavoritesOnHome)
                                                     rows.refresh -> viewModel.refreshIptvAndAccountInfo()
                                                     rows.moreOptions -> sourceMenu = SourceMenuTarget.AllLists
@@ -1856,6 +1857,8 @@ fun SettingsScreen(
                             onAdd = { openTvListForm(null) },
                             onOpenMenu = { sourceMenu = SourceMenuTarget.List(it.id) },
                             onSortOrder = { openChoice(R.string.settings_iptv_channel_order) },
+                            guideOnHome = uiState.guideOnHome,
+                            onGuideOnHome = viewModel::setGuideOnHome,
                             onFavoritesOnHome = viewModel::setIptvFavoritesOnHome,
                             onRefresh = { viewModel.refreshIptvAndAccountInfo() },
                             onMoreOptions = { sourceMenu = SourceMenuTarget.AllLists },
