@@ -1,0 +1,54 @@
+name: ARVIO Guia - Android TV
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.repository == 'Thanegche/ARVIO'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: tv-guide
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Prepare a separate test installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee revision.txt
+          cp secrets.defaults.properties secrets.properties
+          sed -i '/^        debug {$/a\            applicationIdSuffix = ".beta"' app/build.gradle.kts
+          sed -i 's|<string name="app_name">ARVIO</string>|<string name="app_name">ARVIO Guia</string>|g' app/src/main/res/values*/strings.xml
+          chmod +x gradlew
+      - name: Build debug APK and run TV guide tests
+        run: |
+          ./gradlew --no-daemon --max-workers=2 :app:assembleSideloadDebug :app:testSideloadDebugUnitTest \
+            --tests '*HomeGuideTest' --tests '*SourceMenuTest' --tests '*FavoriteTvGuideRefreshTest'
+      - name: Check app ID, signature and native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cp app/build/outputs/apk/sideload/debug/*.apk ARVIO-Guia.apk
+          "$tools/aapt" dump badging ARVIO-Guia.apk > apk-info.txt
+          grep -E "^package: name='com.arvio.tv.beta'|^application-label:|^native-code:" apk-info.txt
+          grep -q "^package: name='com.arvio.tv.beta'" apk-info.txt
+          grep -q "native-code:.*arm64-v8a" apk-info.txt
+          "$tools/apksigner" verify --verbose ARVIO-Guia.apk
+          sha256sum ARVIO-Guia.apk | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARVIO-Guia
+          path: |
+            ARVIO-Guia.apk
+            SHA256SUMS.txt
+            revision.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
