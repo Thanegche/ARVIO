@@ -92,7 +92,12 @@ private suspend fun readHomeGuide(
     val locked = arrangement.lockedGroups.toSet()
     val favorites = snapshot.favoriteChannels.take(96)
     val known = snapshot.channels.associateBy { it.id }
-    val covered = tv.cachedGuideChannelIds(now, end)
+    val covered = try {
+        tv.cachedGuideChannelIds(now, end)
+    } catch (_: android.database.sqlite.SQLiteException) {
+        // The index may be rebuilding. The cached short guide is still usable.
+        emptySet()
+    }
     val selected = linkedMapOf<String, IptvChannel>()
     fun accept(channel: IptvChannel) {
         if (selected.size >= MAX_CHANNELS || channel.id in selected) return
@@ -103,12 +108,14 @@ private suspend fun readHomeGuide(
     favorites.forEach { id -> (known[id] ?: extra[id])?.let(::accept) }
     // Reserve part of the budget for sports even when movie channels fill the first page.
     val pool = snapshot.channels.asSequence().filter { it.id in covered || it.id in snapshot.nowNext }
-    pool.filter(::likelySportsChannel).take(72).forEach(::accept)
+    pool.takeWhile { selected.size < MAX_CHANNELS - 72 }.forEach(::accept)
+    pool.filter(::likelySportsChannel).takeWhile { selected.size < MAX_CHANNELS }.forEach(::accept)
     pool.takeWhile { selected.size < MAX_CHANNELS }.forEach(::accept)
     if (selected.size < MAX_CHANNELS) {
         val ids = covered.asSequence().filterNot { it in known || it in selected }.take(MAX_CHANNELS).toList()
         if (ids.isNotEmpty()) tv.pagedChannelsByIds(ids).forEach(::accept)
     }
+    currentCoroutineContext().ensureActive()
     if (selected.isEmpty()) return HomeGuide()
     val indexed = tv.indexedGuideWindow(selected.keys, now, end)
     val pictures = try {

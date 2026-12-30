@@ -149,10 +149,10 @@ private fun GuideCard(tile: GuideTile, now: Long, clock: GuideClock, selected: B
     val mark = if (live) stringResource(R.string.home_guide_live) else clock.label(program.startUtcMillis)
     val scale by animateFloatAsState(if (selected) 1.025f else 1f, tween(135), label = "guideFocus")
     val click by rememberUpdatedState(select)
-    val ring = focusRingColor()()
+    val ring = focusRingColor()
     Box(Modifier.size(252.dp, 142.dp)
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .then(if (selected) Modifier.border(2.dp, ring, CardShape) else Modifier)
+        .then(if (selected) Modifier.border(2.dp, ring(), CardShape) else Modifier)
         .clip(CardShape)
         .background(if (match != null) Color(0xFF271C3D) else Color(0xFF173640))
         .pointerInput(tile.key) { detectTapGestures { click() } }
@@ -176,9 +176,10 @@ private fun GuideCard(tile: GuideTile, now: Long, clock: GuideClock, selected: B
             val logo = safeSportsImage(tile.logo)
             Box(Modifier.padding(start = 10.dp, top = 8.dp)
                 .background(Glass, RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 4.dp)) {
-                if (logo != null) {
+                var failed by remember(logo) { mutableStateOf(false) }
+                if (logo != null && !failed) {
                     AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(42.dp, 26.dp))
+                        onError = { failed = true }, modifier = Modifier.size(42.dp, 26.dp))
                 } else {
                     Text(tile.channelName, color = Color.White, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 138.dp))

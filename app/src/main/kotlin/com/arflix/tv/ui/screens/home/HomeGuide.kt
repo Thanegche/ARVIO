@@ -9,11 +9,12 @@ import com.arflix.tv.data.model.MediaItem
 import com.arflix.tv.data.model.MediaType
 import com.arflix.tv.data.model.SportsEventArtwork
 import com.arflix.tv.data.model.SportsFollow
-import com.arflix.tv.ui.screens.tv.live.isFollowed
 import com.arflix.tv.data.model.safeSportsImage
 import com.arflix.tv.ui.screens.tv.live.GuideSport
+import com.arflix.tv.ui.screens.tv.live.SportsGuideEvent
 import com.arflix.tv.ui.screens.tv.live.attachSportsArtwork
 import com.arflix.tv.ui.screens.tv.live.buildSportsGuideEvents
+import com.arflix.tv.ui.screens.tv.live.isFollowed
 import com.arflix.tv.ui.screens.tv.live.isHiddenPlaylistGroup
 import com.arflix.tv.ui.screens.tv.live.keepsChannelPicture
 import com.arflix.tv.ui.screens.tv.live.matchupTeams
@@ -66,6 +67,13 @@ internal data class GuideTile(
         return ((at - program.startUtcMillis).toDouble() / duration).coerceIn(0.0, 1.0).toFloat()
     }
 
+    fun open(now: Long, watch: (String) -> Unit, details: (String) -> Unit) {
+        when {
+            program.isLive(now) -> watch(channelId)
+            program.startUtcMillis > now -> details(key)
+        }
+    }
+
     fun media(): MediaItem = MediaItem(
         id = (key.hashCode() and Int.MAX_VALUE).coerceAtLeast(1),
         title = program.title,
@@ -100,6 +108,7 @@ internal fun homeGuideVisible(channel: IptvChannel, hidden: Set<String>, locked:
         keepsChannelPicture(channel, locked)
 
 private val brazilSport = Regex("""\b(esportes?|futebol|brasileir[aã]o|libertadores|copa do brasil|paulist[aã]o|basquete|v[oô]lei|sportv|premiere|caz[eé]tv)\b""", RegexOption.IGNORE_CASE)
+private val brazilSportsChannel = Regex("""\b(esportes?|sportv|premiere|caz[eé]tv)\b""", RegexOption.IGNORE_CASE)
 private val versusX = Regex("""(?<=\s)[xX](?=\s)""")
 private val replay = Regex("""\b(reprise|reapresentaç[aã]o|melhores momentos|compacto)\b""", RegexOption.IGNORE_CASE)
 
@@ -109,11 +118,11 @@ internal fun likelySportsChannel(channel: IptvChannel): Boolean {
 }
 
 // Portuguese guides commonly use "x" rather than "vs". Only normalise sports listings.
-private fun forSports(program: IptvProgram, sportsChannel: Boolean): IptvProgram? {
+private fun forSports(program: IptvProgram): IptvProgram? {
     if (replay.containsMatchIn(program.title)) return null
     val label = "${program.category.orEmpty()} ${program.title}"
     val sport = brazilSport.find(label)?.value?.lowercase()
-    if (sport == null && !sportsChannel && !versusX.containsMatchIn(program.title)) return program
+    if (sport == null && !versusX.containsMatchIn(program.title)) return program
     val category = when (sport) {
         "basquete" -> "Basketball"
         "volei", "vôlei" -> "Volleyball"
@@ -164,13 +173,19 @@ internal fun buildHomeGuide(
         // One upcoming programme per channel. Already-started programmes belong only to Now.
         programs.firstOrNull { it.startUtcMillis > now && it.startUtcMillis >= window.evening }
             ?.let { tonight.add(tile(channel, it, GUIDE_TONIGHT)) }
-        val sport = likelySportsChannel(channel)
-        sports[channel.id] = IptvNowNext(upcoming = programs.mapNotNull { forSports(it, sport) })
+        sports[channel.id] = IptvNowNext(upcoming = programs.mapNotNull(::forSports))
     }
 
-    val events = buildSportsGuideEvents(channels, sports, now, zone)
+    // Pass a generic sport hint for Brazilian channel labels to the shared event classifier.
+    // Never infer that a fixture is football from a bare "A x B" alone.
+    val sportSources = channels.map { source ->
+        if (brazilSportsChannel.containsMatchIn("${source.group} ${source.name}")) {
+            source.copy(group = "${source.group} Sports")
+        } else source
+    }
+    val events = buildSportsGuideEvents(sportSources, sports, now, zone)
         .filterNot { it.channelOnly }
-        .sortedWith(compareByDescending<com.arflix.tv.ui.screens.tv.live.SportsGuideEvent> { it.isOnAir(now) }
+        .sortedWith(compareByDescending<SportsGuideEvent> { it.isOnAir(now) }
             .thenByDescending { it.isFollowed(follows) })
         .take(ROW_LIMIT)
     val games = attachSportsArtwork(events, artwork).mapNotNull { event ->

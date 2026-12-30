@@ -93,4 +93,29 @@ class HomeGuideTest {
         val before = listOf(Category("continue_watching", "Continue", emptyList()), Category("films", "Films", emptyList()))
         assertEquals(listOf("continue_watching", GUIDE_NOW, "films"), guide.addTo(before).map { it.id })
     }
+
+    @Test fun selectOpensOnlyTheRightChannelAndNeverTunesAnExpiredCard() {
+        val tile = rows(show(18, 20)).tiles.values.single()
+        val calls = mutableListOf<String>()
+        listOf(17, 18, 19, 20).forEach { hour ->
+            tile.open(at(hour), watch = { calls.add("play/$it") }, details = { calls.add("info/$it") })
+        }
+        assertEquals(listOf("info/${tile.key}", "play/a", "play/a"), calls)
+    }
+
+    @Test fun respectsPerPlaylistRestrictions() {
+        val channel = a.copy(id = "provider:123")
+        assertFalse(homeGuideVisible(channel, setOf("provider|Cinema"), emptySet()))
+        assertFalse(homeGuideVisible(channel, emptySet(), setOf("provider|Cinema")))
+        assertTrue(homeGuideVisible(channel, emptySet(), setOf("other|Cinema")))
+    }
+
+    @Test fun brazilianSportsChannelsRecognizeMatchupsButNotReplays() {
+        val guide = buildHomeGuide("p", listOf(a.copy(group = "Esportes")),
+            mapOf("a" to IptvNowNext(now = show(16, 18, "Verde x Azul"),
+                next = show(18, 20, "Reprise Branco x Vermelho"))),
+            emptyMap(), emptyMap(), emptyList(), at(17), zone)
+        val game = guide.tiles.values.single { it.row == GUIDE_SPORTS }
+        assertEquals("Verde" to "Azul", game.match?.teams)
+    }
 }

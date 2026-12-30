@@ -1054,9 +1054,8 @@ fun HomeScreen(
     val openSportsHomeItem: (MediaItem) -> Unit = open@{ item ->
         if (item.isHomeGuideItem()) {
             val tile = guide.tiles[item.status.orEmpty()] ?: return@open
-            val now = System.currentTimeMillis()
-            if (tile.program.isLive(now)) onNavigateToTv(tile.channelId, null)
-            else if (tile.program.startUtcMillis > now) selectedGuideKey = tile.key
+            tile.open(System.currentTimeMillis(), watch = { onNavigateToTv(it, null) },
+                details = { selectedGuideKey = it })
             return@open
         }
         val telegramChatId = telegramGroupChatId(item)
